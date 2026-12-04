@@ -4,6 +4,7 @@ import inspect
 import json
 import logging
 import os
+import shutil
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -269,3 +270,42 @@ def test_sweep_does_not_follow_linked_slot_outside_uploads(root, tmp_path):
     media_links.sweep_expired_uploads(root)
     assert victim.exists()
     assert victim.read_text(encoding="utf-8") == "important"
+
+
+def _deny_mkdir_under(monkeypatch, root):
+    """Make creating anything under root/uploads fail like a root-owned volume does."""
+    real_mkdir = Path.mkdir
+    uploads = root / media_links.UPLOAD_SUBDIR
+
+    def mkdir(self, *args, **kwargs):
+        if self == uploads or uploads in self.parents:
+            raise PermissionError(13, "Permission denied", str(uploads))
+        return real_mkdir(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "mkdir", mkdir)
+
+
+@pytest.mark.asyncio
+async def test_prepare_upload_explains_an_unwritable_root(root, monkeypatch):
+    _deny_mkdir_under(monkeypatch, root)
+
+    result = await _prepare_upload("photo.jpg")
+
+    assert not result.startswith("{")
+    assert "cannot write to" in result
+    assert "RAILWAY_RUN_UID=0" in result
+
+
+@pytest.mark.asyncio
+async def test_upload_into_an_unwritable_root_explains_instead_of_crashing(
+    root, client, monkeypatch
+):
+    slot = json.loads(await _prepare_upload("photo.jpg"))
+    shutil.rmtree(root / media_links.UPLOAD_SUBDIR)
+    _deny_mkdir_under(monkeypatch, root)
+
+    response = client.put(_local(slot["url"]), content=b"jpeg")
+
+    assert response.status_code == 500
+    assert "cannot write to" in response.text
+    assert not Path(slot["file_path"]).exists()

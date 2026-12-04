@@ -1813,13 +1813,36 @@ async def prepare_upload(filename: str) -> str:
     Args:
         filename: Name the file is stored and sent under, e.g. "report.pdf".
     """
-    slot = media_links.upload_slot(filename, _first_server_root())
+    root = _first_server_root()
+    slot = media_links.upload_slot(filename, root)
     if slot is None:
         return (
             "prepare_upload needs TELEGRAM_MEDIA_BASE_URL, a server allowed root "
             "(TELEGRAM_ALLOWED_ROOTS) and a non-empty filename."
         )
+    unwritable = _upload_dir_error(root)
+    if unwritable:
+        return unwritable
     return json.dumps(slot, ensure_ascii=False)
+
+
+def _upload_dir_error(root: Path) -> Optional[str]:
+    """Why uploads cannot be stored under root, or None if they can."""
+    uploads = root / media_links.UPLOAD_SUBDIR
+    try:
+        uploads.mkdir(parents=True, exist_ok=True, mode=0o700)
+        writable = os.access(uploads, os.W_OK | os.X_OK)
+    except OSError:
+        logger.warning("Upload folder cannot be created under the first allowed root.")
+        writable = False
+    if writable:
+        return None
+    return (
+        f"Uploads cannot be stored: the server process cannot write to {uploads}. "
+        "Make the first allowed root (TELEGRAM_ALLOWED_ROOTS) writable by the user the "
+        "server runs as. In the Docker image that is the non-root 'appuser'; a volume "
+        "mounted there is often owned by root (on Railway, set RAILWAY_RUN_UID=0)."
+    )
 
 
 @mcp.custom_route(media_links.MEDIA_ROUTE_PREFIX + "{path:path}", methods=["GET"])
@@ -1852,7 +1875,14 @@ async def upload_file_body(request: Request) -> Response:
     if target is None:
         return PlainTextResponse("Not found", status_code=404)
     limit = MAX_FILE_BYTES["send_file"]
-    target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    except OSError:
+        logger.warning("Upload folder cannot be created under the first allowed root.")
+        return PlainTextResponse(
+            _upload_dir_error(_first_server_root()) or "Upload folder cannot be created.",
+            status_code=500,
+        )
     partial = target.with_name(target.name + ".part")
     size = 0
     try:

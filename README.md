@@ -886,6 +886,12 @@ one upload. Uploads land in `<first_root>/uploads/` and are deleted two hours
 later. Client MCP Roots name the client's own disk, so such a deployment
 usually also sets `TELEGRAM_SERVER_ROOTS_ONLY=1`.
 
+The first allowed root must be writable by the server process. The Docker image
+runs as the non-root `appuser`, and a volume mounted there is often owned by
+root, so uploads fail until it is made writable (on Railway, set
+`RAILWAY_RUN_UID=0`). Uploads are temporary, so the root does not need to be a
+volume; `prepare_upload` reports the problem instead of handing out a link.
+
 Run with allowed roots via environment variable:
 
 ```bash

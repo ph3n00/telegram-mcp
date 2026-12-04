@@ -163,7 +163,7 @@ The cache lives in `TELEGRAM_TRANSCRIPT_CACHE_DIR` (default `data/transcripts` i
 - **Time limit:** the tool works within `TELEGRAM_TOOL_TIMEOUT_SECONDS`. Frames are taken while the speech is transcribed; if the transcript is not ready in time, the frames come back with a note to ask for a shorter part. Raise the timeout for long videos with a slow local engine.
 - **Requirements:** `ffmpeg` and `ffprobe` on the server's `PATH` (included in the Docker image). Videos above `TELEGRAM_VIDEO_MAX_MB` (default 200) are refused before download; the file is downloaded to a temporary directory and removed after the call. One video is processed at a time.
 - **Profile and privacy:** get your own account info, update profile fields, set or delete profile photos, inspect privacy settings, get user info/photos/status, and manage bot commands.
-  - `set_contact_photo(user_id, file_path)` adds or replaces a custom profile picture for a contact, and `set_contact_photo(user_id, remove=true)` removes it. The custom picture is visible only to you and replaces the user's own avatar in your Telegram apps; the contact is not notified.
+  - `set_contact_photo` adds, replaces or removes a custom profile picture for a contact. The custom picture is visible only to you and replaces the user's own avatar in your Telegram apps; the contact is not notified. Take the image from a Telegram message with `from_chat_id` + `from_message_id` (for example a photo you sent to Saved Messages, `from_chat_id="me"`), which needs no file access and so also works when the server runs on another machine; or from a file on the server with `file_path` (see [File Path Security](#file-path-security)). `remove=true` removes the custom picture.
 - **Folders and drafts:** list, create, update, reorder, and delete Telegram folders; preview a shared folder invite (`t.me/addlist/...`) without joining it; save, list, and clear drafts.
   - `get_folder_limits` reports current Premium-aware folder, explicit-chat and pin limits from Telegram app config; unavailable limits are `null`.
   - `get_folder_snapshot` captures folder definitions/order, including title entities, display fields, flags, stable peer IDs and ordered pins, without access hashes or chat contents. Its private-folder `definition` objects can be passed as restoration patches; shared invites and account/chat state are outside this snapshot's scope.
@@ -878,7 +878,7 @@ proxy) and configure a server allowed root:
 - `prepare_upload(filename)` returns a `url` and a `file_path`. PUT the file to
   the url (`curl --fail -T ./report.pdf "<url>"`; streamed to disk, up to the
   `send_file` size limit), then pass `file_path` to `send_file`, `send_album`,
-  `send_voice` or `send_sticker`.
+  `send_voice`, `send_sticker` or `set_contact_photo`.
 
 Both URLs carry an HMAC signature and stay inside the first server allowed root.
 Each expires after an hour or when the server restarts, and an upload URL takes

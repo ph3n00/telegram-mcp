@@ -1807,7 +1807,7 @@ async def prepare_upload(filename: str) -> str:
     For a client on another machine (http transport with TELEGRAM_MEDIA_BASE_URL
     and a server allowed root configured). PUT the file's bytes to url, e.g.
     `curl --fail -T ./report.pdf "<url>"`, then pass file_path to send_file,
-    send_album, send_voice or send_sticker. The url accepts one upload and
+    send_album, send_voice, send_sticker or set_contact_photo. The url accepts one upload and
     expires after an hour or when the server restarts.
 
     Args:

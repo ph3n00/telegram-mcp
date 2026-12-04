@@ -939,17 +939,62 @@ async def delete_contact_alias(alias: str, account: Optional[str] = None) -> str
         return log_and_format_error("delete_contact_alias", e, alias=alias)
 
 
+_CONTACT_PHOTO_MIME_EXTENSIONS: Final = {
+    "image/jpeg": ".jpg",
+    "image/png": ".png",
+    "image/webp": ".webp",
+}
+
+
+async def _contact_photo_from_message(cl, chat_id, message_id):
+    """(bytes, file name) of the image in a message, or (None, error message)."""
+    if is_chat_blocked(chat_id):
+        return None, "Message data is restricted by TELEGRAM_BLOCKED_CHAT_IDS."
+    entity = await resolve_entity(chat_id, cl)
+    if is_chat_blocked(chat_id, entity):
+        return None, "Message data is restricted by TELEGRAM_BLOCKED_CHAT_IDS."
+    if getattr(entity, "noforwards", False):
+        return None, "Saving media from this Telegram chat is restricted."
+    msg = await cl.get_messages(entity, ids=message_id)
+    if not msg:
+        return None, f"Message {message_id} not found in chat {chat_id}."
+    if getattr(msg, "noforwards", False) or (getattr(msg.media, "ttl_seconds", None) or 0) > 0:
+        return None, "Saving this Telegram attachment is restricted."
+
+    if msg.photo is not None:
+        name = "photo.jpg"
+    else:
+        document = msg.document
+        extension = _CONTACT_PHOTO_MIME_EXTENSIONS.get(getattr(document, "mime_type", None))
+        if extension is None:
+            return None, (
+                f"Message {message_id} has no photo or JPEG/PNG/WebP image to use as a "
+                "contact photo."
+            )
+        limit = MAX_FILE_BYTES["set_contact_photo"]
+        if (getattr(document, "size", 0) or 0) > limit:
+            return None, f"Image is too large for set_contact_photo (limit: {limit} bytes)."
+        name = "photo" + extension
+
+    data = await cl.download_media(msg, file=bytes)
+    if not data:
+        return None, f"Could not download the image in message {message_id}."
+    return data, name
+
+
 @mcp.tool(
     annotations=ToolAnnotations(
         title="Set Contact Photo", openWorldHint=True, destructiveHint=True, idempotentHint=True
     )
 )
 @with_account(readonly=False)
-@validate_id("user_id")
+@validate_id("user_id", "from_chat_id")
 @flood_category("admin_action")
 async def set_contact_photo(
     user_id: Union[int, str],
     file_path: Optional[str] = None,
+    from_chat_id: Optional[Union[int, str]] = None,
+    from_message_id: Optional[int] = None,
     remove: bool = False,
     ctx: Optional[Context] = None,
     account: Optional[str] = None,
@@ -959,21 +1004,31 @@ async def set_contact_photo(
     is only visible to you: it replaces the user's own avatar in your Telegram apps
     and is never shown to the contact.
 
+    Give exactly one source:
+    - from_chat_id + from_message_id: use the photo (or JPEG/PNG/WebP image file)
+      in that Telegram message, e.g. one the user sent to Saved Messages
+      (from_chat_id="me"). Needs no file access, so it also works when the server
+      runs on another machine.
+    - file_path: an image file (.jpg, .jpeg, .png or .webp) on the server's disk,
+      under its allowed roots (or the file_path returned by prepare_upload).
+    - remove=true: remove the custom picture and show the user's own avatar again.
+
+    Setting a photo adds a custom picture, or replaces the one already set.
+
     Args:
         user_id: The user's ID, @username, phone number or saved alias.
-        file_path: Image to use (.jpg, .jpeg, .png or .webp) under the allowed roots.
-            Adds a custom picture, or replaces the one already set.
-        remove: Set true (without file_path) to remove the custom picture and show
-            the user's own avatar again.
-
-    Exactly one of file_path or remove must be given.
+        file_path: Image file on the server to use.
+        from_chat_id: Chat holding the message with the image ("me" for Saved Messages).
+        from_message_id: ID of the message with the image.
+        remove: Set true to remove the custom picture.
     """
-    if remove and file_path:
-        return "Error: pass either file_path (to set a custom photo) or remove=true, not both."
-    if not remove and not file_path:
+    from_message = from_chat_id is not None or from_message_id is not None
+    if from_message and (from_chat_id is None or from_message_id is None):
+        return "Error: from_chat_id and from_message_id must be given together."
+    if sum([bool(file_path), from_message, bool(remove)]) != 1:
         return (
-            "Error: pass file_path to set a custom photo for this contact, "
-            "or remove=true to remove it."
+            "Error: give exactly one of file_path, from_chat_id + from_message_id "
+            "(to set a custom photo for this contact), or remove=true (to remove it)."
         )
     try:
         cl = get_client(account)
@@ -988,19 +1043,35 @@ async def set_contact_photo(
             await cl(functions.photos.UploadContactProfilePhotoRequest(user_id=user, save=True))
             return f"Custom photo removed for user {user_id}."
 
-        safe_path, path_error = await _resolve_readable_file_path(
-            raw_path=file_path,
-            ctx=ctx,
-            tool_name="set_contact_photo",
-        )
-        if path_error:
-            return path_error
-        uploaded = await cl.upload_file(str(safe_path))
+        if from_message:
+            data, name_or_error = await _contact_photo_from_message(
+                cl, from_chat_id, from_message_id
+            )
+            if data is None:
+                return name_or_error
+            uploaded = await cl.upload_file(data, file_name=name_or_error)
+            source = f"message {from_message_id} in chat {from_chat_id}"
+        else:
+            safe_path, path_error = await _resolve_readable_file_path(
+                raw_path=file_path,
+                ctx=ctx,
+                tool_name="set_contact_photo",
+            )
+            if path_error:
+                return path_error
+            uploaded = await cl.upload_file(str(safe_path))
+            source = str(safe_path)
         await cl(functions.photos.UploadContactProfilePhotoRequest(user_id=user, file=uploaded))
-        return f"Custom photo for user {user_id} set from {safe_path}."
+        return f"Custom photo for user {user_id} set from {source}."
     except Exception as e:
         return log_and_format_error(
-            "set_contact_photo", e, user_id=user_id, file_path=file_path, remove=remove
+            "set_contact_photo",
+            e,
+            user_id=user_id,
+            file_path=file_path,
+            from_chat_id=from_chat_id,
+            from_message_id=from_message_id,
+            remove=remove,
         )
 
 

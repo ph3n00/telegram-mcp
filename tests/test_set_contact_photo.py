@@ -90,9 +90,10 @@ async def test_sets_a_custom_photo_from_a_file(setup):
     assert isinstance(request, functions.photos.UploadContactProfilePhotoRequest)
     assert request.user_id.id == USER_ID
     assert request.file.name == "ann.jpg"
-    # Neither suggesting the photo to the contact nor removing the custom one.
+    # Saved as a personal photo, not suggested to the contact. Without an action
+    # flag Telegram answers NEED_ACTION_MISSING.
+    assert request.save is True
     assert not request.suggest
-    assert not request.save
     assert "set from ann.jpg" in result
 
 
@@ -202,7 +203,8 @@ async def test_sets_a_custom_photo_from_a_photo_message(setup):
     assert isinstance(request, functions.photos.UploadContactProfilePhotoRequest)
     assert request.user_id.id == USER_ID
     assert request.file.name == "photo.jpg"
-    assert not request.suggest and not request.save
+    assert request.save is True
+    assert not request.suggest
     assert "set from message 5 in chat me" in result
 
 

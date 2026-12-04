@@ -1061,7 +1061,14 @@ async def set_contact_photo(
                 return path_error
             uploaded = await cl.upload_file(str(safe_path))
             source = str(safe_path)
-        await cl(functions.photos.UploadContactProfilePhotoRequest(user_id=user, file=uploaded))
+        # Telegram needs an action flag: suggest (offer the photo to the contact) or
+        # save (keep it as a personal photo only we see). Without either it answers
+        # NEED_ACTION_MISSING. save with a file sets the photo, without one removes it.
+        await cl(
+            functions.photos.UploadContactProfilePhotoRequest(
+                user_id=user, file=uploaded, save=True
+            )
+        )
         return f"Custom photo for user {user_id} set from {source}."
     except Exception as e:
         return log_and_format_error(

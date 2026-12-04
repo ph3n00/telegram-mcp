@@ -163,6 +163,7 @@ The cache lives in `TELEGRAM_TRANSCRIPT_CACHE_DIR` (default `data/transcripts` i
 - **Time limit:** the tool works within `TELEGRAM_TOOL_TIMEOUT_SECONDS`. Frames are taken while the speech is transcribed; if the transcript is not ready in time, the frames come back with a note to ask for a shorter part. Raise the timeout for long videos with a slow local engine.
 - **Requirements:** `ffmpeg` and `ffprobe` on the server's `PATH` (included in the Docker image). Videos above `TELEGRAM_VIDEO_MAX_MB` (default 200) are refused before download; the file is downloaded to a temporary directory and removed after the call. One video is processed at a time.
 - **Profile and privacy:** get your own account info, update profile fields, set or delete profile photos, inspect privacy settings, get user info/photos/status, and manage bot commands.
+  - `set_contact_photo(user_id, file_path)` adds or replaces a custom profile picture for a contact, and `set_contact_photo(user_id, remove=true)` removes it. The custom picture is visible only to you and replaces the user's own avatar in your Telegram apps; the contact is not notified.
 - **Folders and drafts:** list, create, update, reorder, and delete Telegram folders; preview a shared folder invite (`t.me/addlist/...`) without joining it; save, list, and clear drafts.
   - `get_folder_limits` reports current Premium-aware folder, explicit-chat and pin limits from Telegram app config; unavailable limits are `null`.
   - `get_folder_snapshot` captures folder definitions/order, including title entities, display fields, flags, stable peer IDs and ordered pins, without access hashes or chat contents. Its private-folder `definition` objects can be passed as restoration patches; shared invites and account/chat state are outside this snapshot's scope.
@@ -428,7 +429,7 @@ values are `all` (the default), `read-only`, and `read-only+<tool>,<tool>`,
 each optionally followed by `-<tool>,<tool>`.
 
 A separate, hardcoded allowlist restricts `send_voice`, `send_sticker`,
-`set_profile_photo`, and `edit_chat_photo` to their expected file extensions;
+`set_profile_photo`, `set_contact_photo`, and `edit_chat_photo` to their expected file extensions;
 `send_file` and `upload_file` accept any extension by default. Use
 `TELEGRAM_FILE_EXTENSIONS` to add allowlists for those two, or to tighten or
 replace any of the hardcoded ones, in the same `tool:.ext,.ext` shape as
@@ -820,7 +821,7 @@ before and after. `mark_as_read` remains available for marking an entire chat.
 
 ## File Path Security
 
-File-path and media tools (`send_file`, `edit_message_media`, `download_media`, `upload_file`, `send_voice`, `send_sticker`, `set_profile_photo`, `edit_chat_photo`, and `send_album`) are registered and supported, but remain strictly disabled by default until allowed roots are configured (safe-by-default to prevent unauthorized file access).
+File-path and media tools (`send_file`, `edit_message_media`, `download_media`, `upload_file`, `send_voice`, `send_sticker`, `set_profile_photo`, `set_contact_photo`, `edit_chat_photo`, and `send_album`) are registered and supported, but remain strictly disabled by default until allowed roots are configured (safe-by-default to prevent unauthorized file access).
 
 `send_file`, `send_album`, `send_voice`, `send_gif`, `create_poll` and `send_contact` keep their existing success line and append `MessageIDs: [...]` when Telethon returns the sent messages. Album IDs follow the same order as `file_paths`; a `null` entry means Telethon could not map that position to a message ID. Pass a known ID to `edit_message_media` to replace that item.
 

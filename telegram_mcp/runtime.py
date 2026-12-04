@@ -1365,6 +1365,7 @@ _DEFAULT_EXTENSION_ALLOWLISTS: dict[str, set[str]] = {
     "send_voice": {".ogg", ".opus"},
     "send_sticker": {".webp"},
     "set_profile_photo": {".jpg", ".jpeg", ".png", ".webp"},
+    "set_contact_photo": {".jpg", ".jpeg", ".png", ".webp"},
     "edit_chat_photo": {".jpg", ".jpeg", ".png", ".webp"},
     "preview_custom_emoji": {".webp", ".png", ".jpg", ".jpeg", ".tgs", ".webm"},
 }
@@ -1382,6 +1383,7 @@ MAX_FILE_BYTES: dict[str, int] = {
     "send_voice": 100 * 1024 * 1024,
     "send_sticker": 10 * 1024 * 1024,
     "set_profile_photo": 50 * 1024 * 1024,
+    "set_contact_photo": 50 * 1024 * 1024,
     "edit_chat_photo": 50 * 1024 * 1024,
     "preview_custom_emoji": 20 * 1024 * 1024,
 }

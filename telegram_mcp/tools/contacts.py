@@ -939,6 +939,71 @@ async def delete_contact_alias(alias: str, account: Optional[str] = None) -> str
         return log_and_format_error("delete_contact_alias", e, alias=alias)
 
 
+@mcp.tool(
+    annotations=ToolAnnotations(
+        title="Set Contact Photo", openWorldHint=True, destructiveHint=True, idempotentHint=True
+    )
+)
+@with_account(readonly=False)
+@validate_id("user_id")
+@flood_category("admin_action")
+async def set_contact_photo(
+    user_id: Union[int, str],
+    file_path: Optional[str] = None,
+    remove: bool = False,
+    ctx: Optional[Context] = None,
+    account: Optional[str] = None,
+) -> str:
+    """
+    Add, change or remove a custom profile picture for a contact. The custom picture
+    is only visible to you: it replaces the user's own avatar in your Telegram apps
+    and is never shown to the contact.
+
+    Args:
+        user_id: The user's ID, @username, phone number or saved alias.
+        file_path: Image to use (.jpg, .jpeg, .png or .webp) under the allowed roots.
+            Adds a custom picture, or replaces the one already set.
+        remove: Set true (without file_path) to remove the custom picture and show
+            the user's own avatar again.
+
+    Exactly one of file_path or remove must be given.
+    """
+    if remove and file_path:
+        return "Error: pass either file_path (to set a custom photo) or remove=true, not both."
+    if not remove and not file_path:
+        return (
+            "Error: pass file_path to set a custom photo for this contact, "
+            "or remove=true to remove it."
+        )
+    try:
+        cl = get_client(account)
+        await ensure_connected(cl)
+        user = await resolve_entity(user_id, cl)
+        if not isinstance(user, User):
+            return f"Error: {user_id} is not a user; custom photos can only be set for users."
+        if getattr(user, "is_self", False):
+            return "Error: use set_profile_photo to change your own profile photo."
+
+        if remove:
+            await cl(functions.photos.UploadContactProfilePhotoRequest(user_id=user, save=True))
+            return f"Custom photo removed for user {user_id}."
+
+        safe_path, path_error = await _resolve_readable_file_path(
+            raw_path=file_path,
+            ctx=ctx,
+            tool_name="set_contact_photo",
+        )
+        if path_error:
+            return path_error
+        uploaded = await cl.upload_file(str(safe_path))
+        await cl(functions.photos.UploadContactProfilePhotoRequest(user_id=user, file=uploaded))
+        return f"Custom photo for user {user_id} set from {safe_path}."
+    except Exception as e:
+        return log_and_format_error(
+            "set_contact_photo", e, user_id=user_id, file_path=file_path, remove=remove
+        )
+
+
 __all__ = [
     "list_contacts",
     "search_contacts",
@@ -958,4 +1023,5 @@ __all__ = [
     "set_contact_alias",
     "list_contact_aliases",
     "delete_contact_alias",
+    "set_contact_photo",
 ]
